@@ -969,7 +969,7 @@ document.addEventListener('click', stayAwake, { once: true });
 async function startPlayer(secret) {
   const store = { get: () => { try { return JSON.parse(localStorage['spelare-' + secret]); } catch { return null; } }, set: v => { try { localStorage['spelare-' + secret] = JSON.stringify(v); } catch {} } };
   let me = store.get() || { id: randomCode(12), name: '' };
-  let state = null, shown = '', version = 0, map, marker, layer, position = null, locked = false, guessNr = 0, endsAt = null, lastHello = 0, lastNeed = 0, lastState = 0, online = false;
+  let state = null, shown = '', version = 0, map, marker, layer, position = null, touched = false, locked = false, guessNr = 0, endsAt = null, lastHello = 0, lastNeed = 0, lastState = 0, online = false;
   const images = {};
   const show = id => { for (const v of ['join', 'wait', 'game']) $(v).hidden = v !== id; };
   const self = () => state?.players.find(p => p.key === me.id);
@@ -978,6 +978,7 @@ async function startPlayer(secret) {
     if (map) return;
     map = makeMap('map');
     layer = L.layerGroup().addTo(map);
+    for (const e of ['pointerdown', 'touchstart', 'wheel', 'keydown']) $('map').addEventListener(e, () => touched = true, { capture: true, passive: true });
     map.on('click', e => { if (state.phase === 'question' && !locked) setPin(inWorld(e.latlng)); });
   }
   function drawPin(p) {
@@ -1005,13 +1006,13 @@ async function startPlayer(secret) {
   }
   function drawImage() {
     const data = state.phase === 'question' && images[state.image];
-    $('pImage').hidden = !data; if (data) $('pImage').src = data;
+    $('pImage').hidden = !data; if (data && $('pImage').src !== data) $('pImage').src = data; // samma bild igen skulle utlösa onload
     $('pLoading').hidden = !(state.phase === 'question' && state.image && !data);
   }
   function showWorld() { map.invalidateSize({ animate: false }); map.fitBounds([[-52, -125], [70, 150]], { animate: false }); }
   function newQuestion(s) {
     show('game'); openMap();
-    layer.clearLayers(); marker = null; position = null; locked = false; guessNr = 0;
+    layer.clearLayers(); marker = null; position = null; touched = false; locked = false; guessNr = 0;
     showWorld();
     $('pText').textContent = s.text; $('pHint').textContent = s.hint;
     $('lock').hidden = false; $('result').innerHTML = '';
@@ -1061,7 +1062,7 @@ async function startPlayer(secret) {
   $('joinForm').onsubmit = e => { e.preventDefault(); me.name = $('name').value.trim(); if (!me.name) return; store.set(me); lastHello = 0; hello(); $('waitTitle').textContent = 'Ansluter …'; show('wait'); };
   $('leave').onclick = () => { send({ t: 'leave', id: me.id }); me = { id: randomCode(12), name: '' }; store.set(me); shown = ''; show('join'); };
   $('lock').onclick = () => { locked = true; guessNr++; drawLock(); sendGuess(); };
-  $('pImage').onload = () => { if (state.phase === 'question' && !position) showWorld(); }; // kartan krymper när bilden kommer
+  $('pImage').onload = () => { if (state.phase === 'question' && !touched) showWorld(); }; // kartan krymper när bilden kommer
   $('pImage').onclick = openViewer;
   $('viewer').onclick = closeViewer;
   addEventListener('popstate', () => $('viewer').hidden = true);
